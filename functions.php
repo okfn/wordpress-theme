@@ -1,610 +1,433 @@
 <?php
 /**
- * OKFNWP functions and definitions
+ * OK Network Chapter functions and definitions.
  *
- * @package OKFNWP
+ * @package OKFN_Chapter
  */
 
-// Set a fixed, maximum allowed width for any content in the theme.
-if ( ! isset( $content_width ) ) {
-	$content_width = 600;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
 }
 
 /**
- * Add theme Options page
- */
-require_once 'inc/class-okfnthemeoptions.php';
-
-/**
- * Add theme Shortcodes from the old OKI WordPress theme
- * https://github.com/oki-archive/wordpress-theme-okfn
- */
-require_once 'inc/shortcodes.php';
-
-/**
- * Shortcodes
- */
-require_once 'inc/latest-posts.php';
-
-
-/**
- * Template tags
- */
-require_once 'inc/template-tags.php';
-
-/**
- * Initialize the OKFN WordPress theme and set up several required options
+ * Sets up theme defaults and registers support for WordPress features.
  *
  * @return void
  */
-function okfn_theme_setup() {
-	// Load translated strings for the theme, placed in /languages in
-	// https://codex.wordpress.org/I18n_for_WordPress_Developers.
-	load_theme_textdomain( 'okfnwp', get_template_directory() . '/languages' );
+function okfn_chapter_setup() {
+	load_theme_textdomain( 'okfn-chapter', get_template_directory() . '/languages' );
 
-	/**
-	 * Add theme support for features
-	 */
-	add_theme_support( 'html5', array( 'comment-list', 'comment-form', 'search-form', 'gallery', 'caption', 'style', 'script' ) );
-	add_theme_support( 'menus' );
+	add_theme_support( 'wp-block-styles' );
+	add_theme_support( 'editor-styles' );
+	add_editor_style( 'styles/fonts.css' );
+	add_editor_style( 'styles/tokens.css' );
+	add_editor_style( 'styles/components.css' );
+
 	add_theme_support(
 		'custom-logo',
 		array(
-			'height'      => 50,
+			'height'      => 90,
+			'width'       => 320,
+			'flex-height' => true,
 			'flex-width'  => true,
-			'header-text' => array( 'site-title', 'site-description' ),
 		)
 	);
-	add_theme_support( 'post-thumbnails' );
+}
+add_action( 'after_setup_theme', 'okfn_chapter_setup' );
 
-	/**
-	 * Post thumbnails
-	 */
-	set_post_thumbnail_size( 730, 450, array( 'center', 'center' ) );
-	add_image_size( 'small', 370, 370, array( 'center', 'center' ) );
+/**
+ * Enqueues front-end styles.
+ *
+ * @return void
+ */
+function okfn_chapter_enqueue_styles() {
+	$theme_version = wp_get_theme()->get( 'Version' );
 
-	/*
-	* Let WordPress manage the document title.
-	* By adding theme support, we declare that this theme does not use a
-	* hard-coded <title> tag in the document head, and expect WordPress to
-	* provide it for us.
-	*/
-	add_theme_support( 'title-tag' );
+	wp_enqueue_style(
+		'okfn-chapter-fonts',
+		get_template_directory_uri() . '/styles/fonts.css',
+		array(),
+		$theme_version
+	);
 
-	/**
-	 * Backwards compatible Custom Header images
-	 */
-	global $wp_version;
+	wp_enqueue_style(
+		'okfn-chapter-tokens',
+		get_template_directory_uri() . '/styles/tokens.css',
+		array( 'okfn-chapter-fonts' ),
+		$theme_version
+	);
 
-	if ( version_compare( $wp_version, '3.4', '>=' ) ) :
-		add_theme_support(
-			'custom-header',
-			array(
-				'width'       => 1200,
-				'height'      => 300,
-				'flex-height' => true,
-				'flex-width'  => true,
-				'header-text' => false,
-			)
-		);
-	else :
-		// phpcs:disable
-		add_custom_image_header($wp_head_callback, $admin_head_callback);
-	// phpcs:enable
-	endif;
+	wp_enqueue_style(
+		'okfn-chapter-components',
+		get_template_directory_uri() . '/styles/components.css',
+		array( 'okfn-chapter-tokens' ),
+		$theme_version
+	);
+}
+add_action( 'wp_enqueue_scripts', 'okfn_chapter_enqueue_styles' );
 
-	/**
-	 * Register menus
-	 */
-	register_nav_menus(
+/**
+ * Drops the core Google Fonts collection so Site Editor cannot pull remote webfonts.
+ * HK Grotesk and Necto Mono are self-hosted under SIL OFL 1.1.
+ *
+ * @return void
+ */
+function okfn_chapter_disable_remote_font_collections() {
+	if ( function_exists( 'wp_unregister_font_collection' ) ) {
+		wp_unregister_font_collection( 'google-fonts' );
+	}
+}
+add_action( 'init', 'okfn_chapter_disable_remote_font_collections' );
+
+/**
+ * Registers the OK Network pattern category.
+ *
+ * @return void
+ */
+function okfn_chapter_register_pattern_category() {
+	register_block_pattern_category(
+		'okfn',
 		array(
-			'primary'       => 'Primary',
-			'footer-menu-1' => __( 'Footer Menu 1', 'okfnwp' ),
-			// 'footer-menu-2' => 'Footer Menu 2'
+			'label'       => __( 'OK Network', 'okfn-chapter' ),
+			'description' => __( 'Chapter layouts ported from the Open Knowledge visual identity.', 'okfn-chapter' ),
 		)
 	);
 }
-
-add_action( 'after_setup_theme', 'okfn_theme_setup' );
+add_action( 'init', 'okfn_chapter_register_pattern_category' );
 
 /**
- * Initialize default widgets
+ * Registers block styles that match Django CMS components.
  *
  * @return void
  */
-function okfn_widgets_init() {
-	// Register sidebars.
-	register_sidebar(
+function okfn_chapter_register_block_styles() {
+	register_block_style(
+		'core/button',
 		array(
-			'name'          => __( 'Sidebar', 'okfnwp' ),
-			'id'            => 'sidebar',
-			'before_widget' => '<li id="%1$s" class="widget %2$s">',
-			'after_widget'  => '</li>',
-			'before_title'  => '<h3 class="widgettitle">',
-			'after_title'   => '</h3>',
+			'name'  => 'pill',
+			'label' => __( 'Pill', 'okfn-chapter' ),
+		)
+	);
+
+	register_block_style(
+		'core/button',
+		array(
+			'name'  => 'fill-white',
+			'label' => __( 'White fill', 'okfn-chapter' ),
+		)
+	);
+
+	register_block_style(
+		'core/heading',
+		array(
+			'name'  => 'highlight',
+			'label' => __( 'Highlight (mono)', 'okfn-chapter' ),
+		)
+	);
+
+	register_block_style(
+		'core/group',
+		array(
+			'name'  => 'orb-blue',
+			'label' => __( 'Blue orb', 'okfn-chapter' ),
+		)
+	);
+
+	register_block_style(
+		'core/group',
+		array(
+			'name'  => 'orb-green',
+			'label' => __( 'Green orb', 'okfn-chapter' ),
+		)
+	);
+
+	register_block_style(
+		'core/group',
+		array(
+			'name'  => 'orb-purple',
+			'label' => __( 'Purple orb', 'okfn-chapter' ),
+		)
+	);
+
+	register_block_style(
+		'core/group',
+		array(
+			'name'  => 'orb-yellow',
+			'label' => __( 'Yellow orb', 'okfn-chapter' ),
 		)
 	);
 }
-
-add_action( 'widgets_init', 'okfn_widgets_init' );
-
-// Backwards compatibility function for Title Tag theme support.
-if ( ! function_exists( '_wp_render_title_tag' ) ) :
-
-	/**
-	 * Create title tag element
-	 *
-	 * @return void
-	 */
-	function okfn_render_title() {      ?>
-		<title><?php wp_title( '|', true, 'right' ); ?></title>
-		<?php
-	}
-
-	add_action( 'wp_head', 'okfn_render_title' );
-endif;
+add_action( 'init', 'okfn_chapter_register_block_styles' );
 
 /**
- * Enqueue stylesheets
+ * Falls back to the bundled OKFN wordmark when no custom logo is set.
+ *
+ * @param string $html Custom logo HTML.
+ * @return string
+ */
+function okfn_chapter_default_logo( $html ) {
+	if ( $html ) {
+		return $html;
+	}
+
+	$src = get_template_directory_uri() . '/assets/images/lg-okfn.svg';
+
+	return sprintf(
+		'<a href="%1$s" class="custom-logo-link" rel="home"><img src="%2$s" class="custom-logo" alt="%3$s" width="180" height="51"/></a>',
+		esc_url( home_url( '/' ) ),
+		esc_url( $src ),
+		esc_attr( get_bloginfo( 'name' ) )
+	);
+}
+add_filter( 'get_custom_logo', 'okfn_chapter_default_logo' );
+
+/**
+ * Preloads critical self-hosted webfonts in <head> for fast LCP and zero CLS.
  *
  * @return void
  */
-function okf_enqueue_stylesheets() {
-	wp_enqueue_style( 'stylesheet', get_template_directory_uri() . '/style.css', null, filemtime( get_stylesheet_directory() . '/style.css' ) );
+function okfn_chapter_preload_fonts() {
+	$theme_uri = get_template_directory_uri();
+	printf(
+		'<link rel="preload" href="%s" as="font" type="font/woff2" crossorigin />' . "\n",
+		esc_url( $theme_uri . '/assets/fonts/hk-grotesk/HKGrotesk-Regular.woff2' )
+	);
+	printf(
+		'<link rel="preload" href="%s" as="font" type="font/woff2" crossorigin />' . "\n",
+		esc_url( $theme_uri . '/assets/fonts/hk-grotesk/HKGrotesk-Bold.woff2' )
+	);
 }
-
-add_action( 'wp_print_styles', 'okf_enqueue_stylesheets' );
+add_action( 'wp_head', 'okfn_chapter_preload_fonts', 1 );
 
 /**
- * Enqueue scripts
+ * Checks if a dedicated third-party SEO plugin is active.
+ *
+ * @return bool
+ */
+function okfn_chapter_has_seo_plugin() {
+	return defined( 'WPSEO_VERSION' )
+		|| class_exists( 'RankMath' )
+		|| defined( 'SEOPRESS_VERSION' )
+		|| class_exists( 'AIOSEO\Plugin\AIOSEO' );
+}
+
+/**
+ * Outputs Open Graph and Twitter Card meta tags when no SEO plugin is active.
  *
  * @return void
  */
-function okf_enqueue_scripts() {
-	if ( ! is_admin() ) {
-		wp_deregister_script( 'jquery' );
-		// phpcs:ignore
-		wp_register_script(
-			'jquery',
-			get_template_directory_uri() . '/assets/js/jquery.min.js',
-			false,
-			false,
-			false
-		);
-		wp_enqueue_script( 'jquery' );
+function okfn_chapter_meta_tags() {
+	if ( okfn_chapter_has_seo_plugin() ) {
+		return;
 	}
 
-	// phpcs:ignore
-	wp_register_script(
-		'bootstrap',
-		get_template_directory_uri() . '/assets/js/bootstrap.min.js',
-		array( 'jquery' ),
-		false,
-		false
-	);
-	wp_enqueue_script( 'bootstrap' );
+	$site_name   = get_bloginfo( 'name' );
+	$description = get_bloginfo( 'description' );
+	$url         = home_url( '/' );
+	$type        = 'website';
+	$title       = wp_get_document_title();
+	$image       = '';
 
-	// phpcs:ignore
-	wp_register_script(
-		'mmenu',
-		get_template_directory_uri() . '/assets/js/jquery.mmenu.all.js',
-		array( 'jquery' ),
-		false,
-		false
-	);
-	wp_enqueue_script( 'mmenu' );
-
-	wp_register_script(
-		'okfn-wp',
-		get_template_directory_uri() . '/assets/js/main.min.js',
-		array( 'jquery' ),
-		'1.0.0',
-		true
-	);
-	wp_enqueue_script( 'okfn-wp' );
-
-	// Validate user comments with Google reCAPTCHA.
-	// phpcs:ignore
-	wp_register_script(
-		'okfn_recaptcha_validator',
-		get_template_directory_uri() . '/assets/js/okfn-recaptcha-validator.min.js',
-		array( 'jquery' ),
-		false,
-		true
-	);
-
-	$translation_array = array( 'templateUrl' => get_stylesheet_directory_uri() );
-
-	wp_localize_script( 'okfn_recaptcha_validator', 'template_url', $translation_array );
-
-	if ( is_single() && comments_open() ) {
-		wp_enqueue_script( 'recaptcha', '//www.google.com/recaptcha/api.js', array(), array(), true );
-		wp_enqueue_script( 'okfn_recaptcha_validator' );
-	}
-}
-
-add_action( 'wp_enqueue_scripts', 'okf_enqueue_scripts' );
-
-/**
- * Fetch Menu object to output name
- *
- * @param string $location Unique navigation menu location identifier.
- * @return $menu
- */
-function okf_get_menu_by_location( $location ) {
-	$menus = get_nav_menu_locations();
-
-	if ( ! isset( $menus[ $location ] ) ) {
-		return false;
+	if ( is_singular() ) {
+		$type = 'article';
+		$url  = get_permalink();
+		if ( has_post_thumbnail() ) {
+			$image = get_the_post_thumbnail_url( get_the_ID(), 'large' );
+		}
+		$excerpt = get_the_excerpt();
+		if ( $excerpt ) {
+			$description = wp_strip_all_tags( $excerpt );
+		}
 	}
 
-	$menu = get_term( $menus[ $location ], 'nav_menu' );
-
-	return $menu;
-}
-
-/**
- * Enable upload for webp image files.
- *
- * @param [type] $existing_mimes Contains a list of valid file MIME types.
- * @return $existing_mimes
- */
-function okf_webp_upload_mimes( $existing_mimes ) {
-	$existing_mimes['webp'] = 'image/webp';
-	return $existing_mimes;
-}
-add_filter( 'mime_types', 'okf_webp_upload_mimes' );
-
-/**
- * Enable preview/thumbnail for webp image files
- *
- * @param [type] $result Contains $result boolean value.
- * @param [type] $path Contains path to image file.
- * @return $result
- */
-function okf_webp_is_displayable( $result, $path ) {
-	if ( false === $result ) {
-		$displayable_image_types = array( IMAGETYPE_WEBP );
-		$info                    = @getimagesize( $path );
-
-		if ( empty( $info ) ) {
-			$result = false;
-		} elseif ( ! in_array( $info[2], $displayable_image_types ) ) {
-			$result = false;
+	if ( ! $image ) {
+		$custom_logo_id = get_theme_mod( 'custom_logo' );
+		if ( $custom_logo_id ) {
+			$image = wp_get_attachment_image_url( $custom_logo_id, 'full' );
 		} else {
-			$result = true;
+			$image = get_template_directory_uri() . '/screenshot.png';
 		}
 	}
 
-	return $result;
-}
-add_filter( 'file_is_displayable_image', 'okf_webp_is_displayable', 10, 2 );
-
-/**
- * Enable avif and heic image files
- *
- * @param [type] $mime_types Contains a list of valid file MIME types.
- * @return $mime_types
- */
-function okf_allow_modern_images( $mime_types ) {
-	$mime_types['heic']  = 'image/heic';
-	$mime_types['heif']  = 'image/heif';
-	$mime_types['heics'] = 'image/heic-sequence';
-	$mime_types['heifs'] = 'image/heif-sequence';
-	$mime_types['avif']  = 'image/avif';
-	$mime_types['avifs'] = 'image/avif-sequence';
-	return $mime_types;
-}
-
-add_filter( 'upload_mimes', 'okf_allow_modern_images' );
-
-// Show title on home page.
-add_filter( 'wp_title', 'okf_wp_title_for_home', 10, 2 );
-
-/**
- * Helper function for compositing the page title
- *
- * @param string $title Title content.
- * @param string $sep Title separator content.
- * @return $title
- */
-function okf_wp_title_for_home( $title, $sep ) {
-	global $paged, $page;
-
-	if ( is_feed() ) {
-		return $title;
+	printf( '<meta property="og:site_name" content="%s" />' . "\n", esc_attr( $site_name ) );
+	printf( '<meta property="og:type" content="%s" />' . "\n", esc_attr( $type ) );
+	printf( '<meta property="og:title" content="%s" />' . "\n", esc_attr( $title ) );
+	if ( $description ) {
+		printf( '<meta property="og:description" content="%s" />' . "\n", esc_attr( $description ) );
+		printf( '<meta name="description" content="%s" />' . "\n", esc_attr( $description ) );
+	}
+	printf( '<meta property="og:url" content="%s" />' . "\n", esc_url( $url ) );
+	if ( $image ) {
+		printf( '<meta property="og:image" content="%s" />' . "\n", esc_url( $image ) );
 	}
 
-	$title .= get_bloginfo( 'name', 'display' );
-
-	$site_description = get_bloginfo( 'description', 'display' );
-	if ( $site_description && ( is_home() || is_front_page() ) ) {
-		$title = "$title $sep $site_description";
+	echo '<meta name="twitter:card" content="summary_large_image" />' . "\n";
+	printf( '<meta name="twitter:title" content="%s" />' . "\n", esc_attr( $title ) );
+	if ( $description ) {
+		printf( '<meta name="twitter:description" content="%s" />' . "\n", esc_attr( $description ) );
 	}
-
-	if ( ( $paged >= 2 || $page >= 2 ) && ! is_404() ) {
-		// translators: %s stands for page number.
-		$title = "$title $sep " . sprintf( __( 'Page %s', 'okfnwp' ), max( $paged, $page ) );
+	if ( $image ) {
+		printf( '<meta name="twitter:image" content="%s" />' . "\n", esc_url( $image ) );
 	}
-
-	return $title;
 }
-
-/*
- * Remove the content editor for the page which is set as a Front page to make it
- * obvious that the page content shouldn't be editted.
- */
-
-add_action( 'edit_form_after_title', 'okfn_front_page_editor_notice' );
+add_action( 'wp_head', 'okfn_chapter_meta_tags', 5 );
 
 /**
- * Show notice for Editor users on the front page
+ * Outputs Schema.org JSON-LD structured data when no SEO plugin is active.
  *
  * @return void
  */
-function okfn_front_page_editor_notice() {
-	$page_on_front = get_option( 'page_on_front' );
-	global $post;
-
-	if ( isset( $page_on_front ) && $page_on_front === $post->ID ) {
-		// phpcs:ignore
-		// remove_post_type_support('page', 'editor');
-		?>
-		<div class="notice notice-warning inline">
-			<p><?php esc_html_e( 'You are currently editing the page that shows your front page content.', 'okfnwp' ); ?></p>
-		</div>
-		<?php
+function okfn_chapter_schema_json_ld() {
+	if ( okfn_chapter_has_seo_plugin() ) {
+		return;
 	}
-}
 
-/**
- * Define some global variables
- *
- * @return void
- */
-function okfn_global_vars() {
-	global $okf_rendered_posts_ids;
-	$okf_rendered_posts_ids = array();
-}
+	$site_url  = home_url( '/' );
+	$site_name = get_bloginfo( 'name' );
 
-add_action( 'wp', 'okfn_global_vars' );
-
-/**
- * Get the post categories which will be featured on the Home page from the most recently updated 20 posts. Once the categories are extracted.
- *
- * @return void
- */
-function okfn_get_featured_cats() {
-	 global $okf_frontpage_categories;
-
-	if ( ! isset( $okf_frontpage_categories ) ) :
-		$okf_frontpage_categories = array();
-	endif;
-
-	// Get 20 latest posts ordered by date of modification.
-	$okfn_recent_posts = get_posts(
-		array(
-			'posts_per_page' => 20,
-			'fields'         => 'ids',
-		)
+	$schema = array(
+		'@context' => 'https://schema.org',
+		'@graph'   => array(),
 	);
 
-	// Extract the IDs of the largest unique categories assigned
-	// to the 20 latest posts.
-	foreach ( $okfn_recent_posts as $value ) :
-		// Must use wp_get_post_terms() here as we need the categories ordered by the
-		// total number of posts they contain.
-		$okf_frontpage_categories = array_unique( array_merge( $okf_frontpage_categories, wp_get_post_terms( $value, 'category', array( 'fields' => 'ids' ) ) ) );
-	endforeach;
-}
+	$org_schema = array(
+		'@type' => 'Organization',
+		'@id'   => $site_url . '#organization',
+		'name'  => $site_name,
+		'url'   => $site_url,
+	);
 
-add_action( 'wp', 'okfn_get_featured_cats' );
-
-/**
- * When a post is rendered in a template, remember its ID, so that no duplicate post appear in the listings.
- *
- * @param object $post Current post object.
- * @return void
- */
-function okfn_save_rendered_post_id( $post ) {
-	global $okf_rendered_posts_ids;
-
-	if ( isset( $post ) && ! in_array( $post->ID, $okf_rendered_posts_ids ) ) :
-		array_push( $okf_rendered_posts_ids, $post->ID );
-	endif;
-}
-
-/**
- * Check if a post has not already been rendered in the loop.
- *
- * @param object $post Current post object.
- * @return boolean
- */
-function okfn_is_post_rendered( $post ) {
-	global $okf_rendered_posts_ids;
-	global $post; // Required!
-
-	if ( isset( $post ) && in_array( $post->ID, $okf_rendered_posts_ids ) ) :
-		return true;
-	else :
-		return false;
-	endif;
-}
-
-/**
- * Extract image URL from the first image element in the post content
- *
- * @return $first_img_url
- */
-function okfn_get_first_image_url_from_post_content() {
-	 global $post;
-
-	$first_img_url = '';
-	$is_image_file = false;
-
-	// Match <img> tags within post content.
-	$image_urls = preg_match_all( '/<img.+src=[\'"]([^\'"]+)[\'"].*>/i', $post->post_content, $matches );
-
-	if ( $image_urls ) :
-
-		$first_img_url = $matches[1][0];
-
-	endif;
-
-	if ( empty( $first_img_url ) ) :
-
-		// Reset value if no image is available.
-		$first_img_url = false;
-
-	endif;
-
-	return $first_img_url;
-}
-
-/* Add Google captcha field to Comment form before the submit button */
-
-add_filter( 'comment_form_submit_button', 'okfn_google_captcha' );
-
-/**
- * Render Google reCAPTCHA button
- *
- * @param string $submit_button ReCAPTCHA submit button.
- * @return string
- */
-function okfn_google_captcha( $submit_button ) {
-	wp_nonce_field( 'g-recaptcha-check', 'g-recaptcha' );
-	return '<div class="g-recaptcha" data-sitekey= "' . okfn_get_recaptcha_public_key() . '"></div>' . $submit_button;
-}
-
-/**
- * Helper function for getting the reCAPTCHA public key
- *
- * @return $recaptcha_public_key
- */
-function okfn_get_recaptcha_public_key() {
-	if ( defined( 'RECAPTCHA_PUBLIC_KEY' ) ) :
-		$recaptcha_public_key = RECAPTCHA_PUBLIC_KEY;
-	else :
-		$recaptcha_public_key = '6Lf7NCITAAAAALKEyDJtNygRuXv9NsiINqYWF5Y3';
-	endif;
-
-	return $recaptcha_public_key;
-}
-
-// Remove WordPress generator meta tag to hide current WP version.
-add_filter( 'the_generator', '__return_false' );
-
-// Fix inconsistencies in the src and srcset content for images.
-add_filter( 'wp_calculate_image_srcset_meta', '__return_null' );
-
-// Add custom RSS feed.
-add_feed( 'enclosure', 'okf_custom_rss2_feed' );
-
-/**
- * Custom RSS template for feed
- *
- * @return void
- */
-function okf_custom_rss2_feed() {
-	load_template( TEMPLATEPATH . '/oki-feed-rss2.php' );
-}
-
-/**
- * Generate a permalink to an author image on Gravatar, with specific size
- *
- * @param string $image_size Image size name.
- * @return string
- */
-function okfn_get_avatar_img_url( $image_size ) {
-	$user_id = get_the_author_meta( 'id' );
-
-	if ( okf_validate_gravatar( $user_id ) ) :
-		return str_replace( 'http:', 'https:', esc_url( remove_query_arg( array( 'd', 'r' ), get_avatar_url( $user_id, array( 'size' => $image_size ) ) ) ) );
-	endif;
-}
-
-/**
- * Utility function to check if a gravatar exists for a given email or id
- *
- * @param int|string|object $id_or_email A user ID,  email address, or comment object.
- * @return bool if the gravatar exists or not.
- * https://gist.github.com/justinph/5197810
- */
-function okf_validate_gravatar( $id_or_email ) {
-	// id or email code borrowed from wp-includes/pluggable.php.
-	$email = '';
-	if ( is_numeric( $id_or_email ) ) {
-		$id   = (int) $id_or_email;
-		$user = get_userdata( $id );
-		if ( $user ) {
-			$email = $user->user_email;
+	$custom_logo_id = get_theme_mod( 'custom_logo' );
+	if ( $custom_logo_id ) {
+		$logo_url = wp_get_attachment_image_url( $custom_logo_id, 'full' );
+		if ( $logo_url ) {
+			$org_schema['logo'] = array(
+				'@type' => 'ImageObject',
+				'url'   => $logo_url,
+			);
 		}
-	} elseif ( is_object( $id_or_email ) ) {
-		// No avatar for pingbacks or trackbacks.
-		$allowed_comment_types = apply_filters('get_avatar_comment_types', array('comment')); // phpcs:ignore
-		if ( ! empty( $id_or_email->comment_type ) && ! in_array( $id_or_email->comment_type, (array) $allowed_comment_types ) ) {
-			return false;
-		}
+	}
 
-		if ( ! empty( $id_or_email->user_id ) ) {
-			$id   = (int) $id_or_email->user_id;
-			$user = get_userdata( $id );
-			if ( $user ) {
-				$email = $user->user_email;
+	$schema['@graph'][] = $org_schema;
+
+	$schema['@graph'][] = array(
+		'@type'           => 'WebSite',
+		'@id'             => $site_url . '#website',
+		'url'             => $site_url,
+		'name'            => $site_name,
+		'publisher'       => array(
+			'@id' => $site_url . '#organization',
+		),
+		'potentialAction' => array(
+			'@type'       => 'SearchAction',
+			'target'      => $site_url . '?s={search_term_string}',
+			'query-input' => 'required name=search_term_string',
+		),
+	);
+
+	if ( is_singular( 'post' ) ) {
+		$post_id = get_the_ID();
+		$article = array(
+			'@type'            => 'BlogPosting',
+			'@id'              => get_permalink() . '#article',
+			'isPartOf'         => array( '@id' => $site_url . '#website' ),
+			'headline'         => get_the_title(),
+			'datePublished'    => get_the_date( 'c' ),
+			'dateModified'     => get_the_modified_date( 'c' ),
+			'mainEntityOfPage' => get_permalink(),
+			'publisher'        => array( '@id' => $site_url . '#organization' ),
+			'author'           => array(
+				'@type' => 'Person',
+				'name'  => get_the_author_meta( 'display_name', get_post_field( 'post_author', $post_id ) ),
+			),
+		);
+
+		if ( has_post_thumbnail( $post_id ) ) {
+			$thumb_url = get_the_post_thumbnail_url( $post_id, 'full' );
+			if ( $thumb_url ) {
+				$article['image'] = $thumb_url;
 			}
-		} elseif ( ! empty( $id_or_email->comment_author_email ) ) {
-			$email = $id_or_email->comment_author_email;
 		}
-	} else {
-		$email = $id_or_email;
+
+		$excerpt = get_the_excerpt( $post_id );
+		if ( $excerpt ) {
+			$article['description'] = wp_strip_all_tags( $excerpt );
+		}
+
+		$schema['@graph'][] = $article;
 	}
 
-	$hashkey = md5( strtolower( trim( $email ) ) );
-	$uri     = 'https://www.gravatar.com/avatar/' . $hashkey . '?d=404';
+	printf(
+		'<script type="application/ld+json">%s</script>' . "\n",
+		wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE )
+	);
+}
+add_action( 'wp_head', 'okfn_chapter_schema_json_ld', 10 );
 
-	$data = wp_cache_get( $hashkey );
-	if ( false === $data ) {
-		$response = wp_remote_head( $uri );
-		if ( is_wp_error( $response ) ) {
-			$data = 'not200';
-		} else {
-			$data = $response['response']['code'];
-		}
-		wp_cache_set( $hashkey, $data, $group = '', $expire = 60 * 5 );
-	}
-	if ( '200' == $data ) {
-		return true;
-	} else {
+/**
+ * Detects if the current visitor is a search engine spider or crawler.
+ *
+ * @return bool
+ */
+function okfn_chapter_is_bot() {
+	if ( empty( $_SERVER['HTTP_USER_AGENT'] ) ) {
 		return false;
 	}
-}
 
+	$user_agent = strtolower( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) );
+	$bots       = array( 'googlebot', 'bingbot', 'slurp', 'duckduckbot', 'baiduspider', 'yandexbot', 'sogou', 'exabot', 'facebot', 'facebookexternalhit', 'ia_archiver' );
 
-/**
- * Add search button to main nav via items_wrap default value of 'items_wrap' is <ul id="%1$s" class="%2$s">%3$s</ul>'.
- *
- * @return $wrap
- */
-function okf_main_nav_wrap() {
-	$wrap  = '<ul class="primary nav">';
-	$wrap .= '%3$s';
-	$wrap .= '<li class="search"><label for="search"><span class="icon-search" aria-hidden="true" id="display-search-bar"></span><span class="sr-only">Search</span></label></li>';
-	$wrap .= '</ul>';
-	return $wrap;
+	foreach ( $bots as $bot ) {
+		if ( str_contains( $user_agent, $bot ) ) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 /**
- * Add secondary nav to offcanvas menu via items_wrap
+ * Returns the visitor's preferred language code based on cookie or Accept-Language header.
  *
- * @return $wrap
+ * @param array $supported Array of supported language codes (e.g. array('es', 'en')).
+ * @param string $default Default language code.
+ * @return string
  */
-function okf_mobile_nav_wrap() {
-	$wrap  = '<ul id="%1$s" class="%2$s">'; // default value.
-	$wrap .= '%3$s';
-	ob_start();
-	include 'inc/secondary-nav-items.php';
-	$wrap .= ob_get_contents();
-	ob_end_clean();
-	$wrap .= '</ul>';
-	return $wrap;
+function okfn_chapter_get_browser_language( $supported = array( 'es', 'en' ), $default = 'es' ) {
+	if ( ! empty( $_COOKIE['okfn_lang'] ) && in_array( $_COOKIE['okfn_lang'], $supported, true ) ) {
+		return sanitize_key( $_COOKIE['okfn_lang'] );
+	}
+
+	if ( ! empty( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) ) {
+		$accept = strtolower( wp_unslash( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) );
+		foreach ( $supported as $lang ) {
+			if ( str_starts_with( $accept, $lang ) || str_contains( $accept, ',' . $lang ) || str_contains( $accept, ';' . $lang ) ) {
+				return $lang;
+			}
+		}
+	}
+
+	return $default;
 }
+
+/**
+ * Outputs bidirectional SEO hreflang tags in <head>.
+ *
+ * @return void
+ */
+function okfn_chapter_hreflang_tags() {
+	if ( function_exists( 'pll_the_languages' ) ) {
+		return;
+	}
+
+	$site_url = home_url( '/' );
+	$es_url   = $site_url;
+	$en_url   = home_url( '/en/' );
+
+	printf( '<link rel="alternate" hreflang="es" href="%s" />' . "\n", esc_url( $es_url ) );
+	printf( '<link rel="alternate" hreflang="en" href="%s" />' . "\n", esc_url( $en_url ) );
+	printf( '<link rel="alternate" hreflang="x-default" href="%s" />' . "\n", esc_url( $site_url ) );
+}
+add_action( 'wp_head', 'okfn_chapter_hreflang_tags', 2 );
+
+
